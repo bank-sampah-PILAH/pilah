@@ -3,6 +3,18 @@
 This repository is the PILAH workspace. It wires together the backend and
 mobile application as Git submodules and stores shared development workflows.
 
+## Technical Documentation
+
+[PILAH Engineering Handoff (PDF)](docs/panduan-teknis.pdf) covers local setup,
+production architecture, release verification, rollback, and the codebase.
+To rebuild the PDF from [LaTeX source](docs/panduan-teknis.tex), run from the
+workspace root with TeX Live, `latexmk`, and the TeX Live `plex` font package
+installed:
+
+```bash
+latexmk -cd -pdf -interaction=nonstopmode -halt-on-error -auxdir=.build docs/panduan-teknis.tex
+```
+
 ## Prerequisites
 
 - Git
@@ -97,6 +109,7 @@ pilah/
 ├── .codegraph/               Local CodeGraph index data
 ├── .gitmodules               Submodule definitions
 ├── AGENTS.md                 Workspace instructions
+├── docs/                     Technical manual (LaTeX and PDF)
 ├── pilah-be/                 Backend Git submodule
 ├── pilah-mobile/             Mobile Git submodule
 ├── pilah-be-worktrees/       Local backend PR worktrees (ignored)
