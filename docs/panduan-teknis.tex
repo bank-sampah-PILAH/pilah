@@ -29,6 +29,8 @@
 \newcommand{\code}[1]{\nolinkurl{#1}}
 \newcommand{\be}[2]{\href{https://github.com/bank-sampah-PILAH/pilah-be/blob/0c828390713338aff65c651f31eb3f57463e9c0b/#1}{#2}}
 \newcommand{\mobile}[2]{\href{https://github.com/bank-sampah-PILAH/pilah-mobile/blob/0d59e32183a0cf9c7241d034ef649c42ab17c1ee/#1}{#2}}
+% Follows staging rather than the baseline: the guide is kept up to date there.
+\newcommand{\posthogguide}[1]{\href{https://github.com/bank-sampah-PILAH/pilah-mobile/blob/staging/docs/ANALYTICS.md}{#1}}
 \newcommand{\tablehead}[2]{\toprule\textbf{#1} & \textbf{#2}\\\midrule}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \lstset{basicstyle=\small\ttfamily,backgroundcolor=\color{PilahTint},
@@ -201,23 +203,42 @@ Use \code{lib/main_development.dart} for development and staging, and \code{lib/
 
 \clearpage
 \section{Analytics and privacy}
-PILAH uses PostHog for opt-in analytics. Leave it off for local setup. To enable it in a hosted build, set \mbox{\code{ENABLE_POSTHOG=true}} in the relevant Flutter GitHub environment. Set \mbox{\code{POSTHOG_API_KEY}}, \mbox{\code{POSTHOG_HOST}}, and \mbox{\code{POSTHOG_ENVIRONMENT}} there as well. The project key is public in the client; symbol-upload credentials are private.
+PILAH uses PostHog (US Cloud, organization \emph{PILAH}, project \code{693641}, Free plan) for opt-in analytics, session replay, heatmaps and client error tracking. The \posthogguide{analytics guide} has the event catalog and how to read the results. Limits, filters and settings in this section are as of 7 December 2026.
 
+\subsection{Take over the account}
+\begin{itemize}
+  \item Make the new maintainer an organization \emph{owner}. Keep two owners with two-factor authentication and an address that receives quota warnings.
+  \item Replace the repository secret \code{POSTHOG_CLI_API_KEY}. It is a personal API key that uploads web source maps and Android symbols; when its owner loses access, the uploads only warn.
+  \item In both Flutter GitHub environments, keep these secrets: \code{ENABLE_POSTHOG} (\code{true}), \mbox{\code{POSTHOG_API_KEY}} (the public project key), \mbox{\code{POSTHOG_HOST}} (\code{https://us.i.posthog.com}) and \code{POSTHOG_ENVIRONMENT} (\code{staging} or \code{production}). A wrong value fails the build, and the CI and staging APK jobs also fail when analytics is not enabled. Leave it off locally unless you are testing the toolbar.
+\end{itemize}
+
+\subsection{Where to look}
 \begin{tabularx}{\textwidth}{@{}p{.21\textwidth}Y@{}}
-\tablehead{Capability}{Handoff rules}
-Events & Only consenting operators and members are eligible. Do not capture unauthenticated users or Super Admins. Use stable event names, route templates, and properties approved by \code{AnalyticsProps.allowed}. Never attach raw text, contact details, balances, identifiers, or raw error messages as event properties. Test with \code{FakeAnalyticsClient}.\\
-Session replay & Android, iOS, and web mask text and images by default. Reveal only fixed labels; hide sensitive custom-drawn content. Login, registration and onboarding are not recorded. Verify masking with synthetic data before releasing UI or SDK changes.\\
-Heatmaps / errors & Heatmaps are web-only and use route patterns without real IDs. Keep panel names stable. Error reporting uses sanitized context and error types; production web source maps must not ship in public assets.\\
-Reporting & Staging and production share one PostHog project. Filter insights by event properties \code{environment} and \code{peran} (role); a user may change roles without changing identity.\\
+\tablehead{In PostHog}{What to know}
+Dashboards & \href{https://us.posthog.com/project/693641/dashboard/2298677}{Pengalaman Pengurus} and \href{https://us.posthog.com/project/693641/dashboard/2446163}{Pengalaman Nasabah}, filtered to production and role. Set the date range first (saved: 24 hours and 14 days). Twelve SQL tiles on the pengurus dashboard ignore the filters: they always show production for the last 30 days.\\
+Session replay & Recordings are deleted after 30 days.\\
+Heatmaps & Web only. View them with the \textbf{PostHog toolbar}, the recommended way: it draws the heatmap over the running app while you navigate. Three authorized URLs are enough: \mbox{\code{http://localhost:7359}} (serve a local build on that port), \mbox{\code{https://pilah-web-staging.fly.dev}} and \mbox{\code{https://pilah.live}}. Switch analytics on in the app first. Clicks made on \mbox{\code{www.pilah.live}} are filed separately. PostHog documents Free-plan limits (toolbar heatmaps need pay-as-you-go; three pages collected) that the team had not run into; the guide says what to do if they appear.\\
+Error tracking & Uncaught errors and server 5xx, with messages reduced to the error type. Native crashes are not captured. \textbf{No alert is configured}, so someone has to check it.\\
+Usage & Free monthly limits: 1,000,000 events, 5,000 web and 2,500 mobile recordings, 100,000 exceptions. Events are kept for one year. At a limit, that data stops arriving.\\
 \bottomrule
 \end{tabularx}
 
-\textbf{Handle data requests.} The backend user ID sent after consent is pseudonymous personal data. Restrict access, define retention, and disclose processing and transfers in the privacy notice; applicable legal compliance is not verified by this guide. Withdrawing consent in Profile stops new capture but does not delete prior events. For an approved deletion request, look up the authorized account ID in the backend, delete the matching person and events in PostHog, then record and confirm completion.
+\subsection{Rules for changes and personal data}
+\begin{tabularx}{\textwidth}{@{}p{.21\textwidth}Y@{}}
+\tablehead{Area}{Rule}
+Events & Only consenting operators and members are eligible, never signed-out users or Super Admins. Use stable event names, route templates, and properties approved by \code{AnalyticsProps.allowed}. Never attach raw text, contact details, balances, identifiers, or raw error messages. Test with \code{FakeAnalyticsClient}.\\
+Session replay & Android, iOS, and web mask text and images by default. Reveal only fixed labels; hide sensitive custom-drawn content. Verify masking in the data actually sent before releasing a change to the recording setup.\\
+Heatmaps, errors & Use route patterns without real IDs and keep panel names stable. Production web source maps must not ship in public assets.\\
+Reporting & Staging and production share the project. Filter by \code{environment} and \code{peran} (role); other environment values are old tests. A user may change roles without changing identity.\\
+\bottomrule
+\end{tabularx}
+
+\textbf{Handle data requests.} The backend user ID sent after consent is pseudonymous personal data. PostHog also receives the IP address and derives an approximate location from it. Restrict access, define retention, and disclose processing and transfers in the privacy notice; applicable legal compliance is not verified by this guide. Withdrawing consent in Profile does not delete prior events. For an approved deletion request, look up the authorized account ID in the backend, delete the matching person and events in PostHog, then record and confirm completion.
 
 \subsection{Reference runbooks}
 Use the files from the revision you plan to deploy if they differ from this guide's baseline.
 \begin{itemize}
   \item \textbf{Backend:} \be{DOCKER.md}{local Docker}, \be{FLY_STAGING.md}{Fly staging}, \be{CLOUD_RUN.md}{Cloud Run production}, \be{api/urls.py}{API routes}, \be{docs/push-delivery.md}{push operations}.
-  \item \textbf{Flutter:} \mobile{docs/DASHBOARD_DEPLOYMENT.md}{dashboard hosting}, \mobile{.github/workflows/deploy-firebase-routing.yml}{Firebase routing}, \mobile{docs/PLAY_RELEASE.md}{Play releases}, \mobile{docs/ANALYTICS.md}{analytics implementation and event catalog}.
+  \item \textbf{Flutter:} \mobile{docs/DASHBOARD_DEPLOYMENT.md}{dashboard hosting}, \mobile{.github/workflows/deploy-firebase-routing.yml}{Firebase routing}, \mobile{docs/PLAY_RELEASE.md}{Play releases}, \posthogguide{analytics guide and event catalog} (current \code{staging} version).
 \end{itemize}
 \end{document}
