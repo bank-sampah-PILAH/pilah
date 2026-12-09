@@ -10,6 +10,7 @@
 \usetikzlibrary{arrows.meta}
 \usepackage[bookmarksnumbered,colorlinks]{hyperref}
 \usepackage{xurl}
+\usepackage{needspace}
 
 \definecolor{PilahGreen}{HTML}{12523F}
 \definecolor{PilahMuted}{HTML}{405955}
@@ -18,7 +19,7 @@
   pdfauthor={PILAH Engineering},pdfsubject={Production architecture, setup, and operations}}
 \titleformat{\section}{\LARGE\bfseries\color{PilahGreen}}{\thesection}{0.6em}{}
 \titleformat{\subsection}{\large\bfseries\color{PilahGreen}}{}{0pt}{}
-\titlespacing*{\section}{0pt}{0pt}{9pt}
+\titlespacing*{\section}{0pt}{20pt}{9pt}
 \titlespacing*{\subsection}{0pt}{12pt}{3pt}
 \setcounter{tocdepth}{1}
 \setlength{\parindent}{0pt}
@@ -27,10 +28,9 @@
 \renewcommand{\arraystretch}{1.15}
 \urlstyle{tt}
 \newcommand{\code}[1]{\nolinkurl{#1}}
-\newcommand{\be}[2]{\href{https://github.com/bank-sampah-PILAH/pilah-be/blob/0c828390713338aff65c651f31eb3f57463e9c0b/#1}{#2}}
-\newcommand{\mobile}[2]{\href{https://github.com/bank-sampah-PILAH/pilah-mobile/blob/0d59e32183a0cf9c7241d034ef649c42ab17c1ee/#1}{#2}}
-% Follows staging rather than the baseline: the guide is kept up to date there.
-\newcommand{\posthogguide}[1]{\href{https://github.com/bank-sampah-PILAH/pilah-mobile/blob/staging/docs/ANALYTICS.md}{#1}}
+\newcommand{\be}[2]{\href{https://github.com/bank-sampah-PILAH/pilah-be/blob/ec6470c/#1}{#2}}
+\newcommand{\mobile}[2]{\href{https://github.com/bank-sampah-PILAH/pilah-mobile/blob/e1803cf7/#1}{#2}}
+\newcommand{\snapshot}{7 December 2026}
 \newcommand{\tablehead}[2]{\toprule\textbf{#1} & \textbf{#2}\\\midrule}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \lstset{basicstyle=\small\ttfamily,backgroundcolor=\color{PilahTint},
@@ -53,19 +53,20 @@
 \vspace{3mm}
 {\Large\color{PilahMuted} Waste Bank Management System\par}
 \vspace{9mm}
-For incoming maintainers, system administrators, and release engineers. Start with local setup, validate changes in staging, and follow the production checklist before changing live traffic or data.
+For incoming maintainers, system administrators, and release engineers. Start with local setup and follow the production checklist before changing live traffic or data.
 
 \vspace{5mm}
 \tableofcontents
 
 \vfill
-\textbf{Source baseline:} backend \code{0c82839}; Flutter \code{0d59e321}.\\
-\textbf{Production snapshot:} verified on 7 December 2026. Confirm service state and workflow inputs before deploying a newer revision.
+\textbf{Source baseline:} backend \code{ec6470c}; Flutter \code{e1803cf7}.\\
+\textbf{Production snapshot:} verified on \snapshot. Confirm service state and workflow inputs before deploying a newer revision.
 
 \clearpage
+\needspace{12\baselineskip}
 \section{Production architecture}
 \label{sec:arch}
-PILAH production runs in Google Cloud project \code{pilah-app}, region \code{asia-southeast2} (Jakarta). Firebase Hosting serves \url{https://pilah.live} and rewrites requests to \code{pilah-web}. After the dashboard loads, the browser calls the Django API directly, as do the native clients. Staging is isolated on Fly.io.
+PILAH production runs in Google Cloud project \code{pilah-app}, region \code{asia-southeast2} (Jakarta). Firebase Hosting serves \url{https://pilah.live} and rewrites requests to \code{pilah-web}. After the dashboard loads, the browser calls the Django API directly, as do the native clients.
 
 \begin{center}
 \begin{tikzpicture}[
@@ -103,8 +104,9 @@ Cloud Run Jobs & Account bootstrap and review seed run separately from the API. 
 
 \textbf{Access boundary.} The API verifies Google identity tokens, issues session JWTs, and enforces role and bank membership. Flutter navigation is not an authorization boundary. User-facing role names are bank operator (\emph{Pengurus}), member (\emph{Nasabah}), and Super Admin.
 
-\clearpage
-\section{Local setup and staging}
+
+\needspace{12\baselineskip}
+\section{Local setup}
 \subsection{Run locally first}
 Install Git, Docker with Compose, and Flutter 3.41.3 / Dart 3.11.1. Python 3.12 is required if running Django outside Docker. Obtain GitHub access to both submodules.
 \begin{lstlisting}
@@ -123,20 +125,24 @@ flutter run -d chrome --web-port 7357 -t lib/main_development.dart
 \end{lstlisting}
 For Android, install the SDK and obtain an approved \code{android/app/google-services.json}. For a native Django setup, see the \be{README.md}{backend README}. Never commit \code{.env} or Firebase credentials.
 
-\subsection{Validate a release candidate on Fly.io}
+\subsection{Validate before release}
 \begin{enumerate}
-  \item Use the separate staging apps \code{pilah-be-staging} and \code{pilah-web-staging} in Singapore (\code{sin}). Give each repository's \code{staging} environment an app-scoped \mbox{\code{FLY_API_TOKEN}}. The backend uses Neon PostgreSQL over TLS and a single-machine media volume; use object storage before scaling beyond one machine.
-  \item Follow the \be{FLY_STAGING.md}{Fly staging runbook} for DB and OAuth secrets, the Super Admin allowlist, and \code{PILAH_SEED_*_EMAIL} variables. Register the staging test accounts in Google OAuth. In the Flutter repo, set the \code{APP_ENV_FILE} secret with \code{BASE_URL_DEV} set to \mbox{\url{https://pilah-be-staging.fly.dev}} and the Google Web client ID. Use the origin rules in Section~\ref{sec:config}.
-  \item Push the approved changes to \code{staging}. The backend deploy checks \code{/healthz} and seeds absent E2E fixtures without overwriting existing fixtures. The web deploy follows successful CI. Verify login and role access at \url{https://pilah-web-staging.fly.dev}. For failures, inspect the Actions run and the relevant Fly checks and logs.
+  \item Backend: run \code{python manage.py test} in the Docker container, including the architecture tests.
+  \item Flutter: run \code{flutter analyze --fatal-infos} and \code{flutter test}, then build the affected platform.
+  \item Web: serve the built bundle locally and run the read-only checks in Section~\ref{sec:smoke}, so a missing asset or a stale API origin shows up before the release.
 \end{enumerate}
 
-\clearpage
+
+\needspace{12\baselineskip}
 \section{Production deployment}
+\subsection{Accounts and ownership}
+The Google Cloud project \code{pilah-app} and the companion Firebase project belong to \href{mailto:ilmarohma@gmail.com}{ilmarohma@gmail.com}, and billing stays with her. Ask her for an admin role instead of a billing transfer; do not create a second project to work around access. PostHog ownership is in Section~\ref{sec:analytics}.
+
 \subsection{Verify configuration before release}
 \label{sec:config}
 \begin{tabularx}{\textwidth}{@{}p{.27\textwidth}Y@{}}
 \tablehead{Configuration}{Required value or action}
-Flutter \code{APP_ENV_FILE} & Set \code{BASE_URL_PROD} to the confirmed API origin (Section~\ref{sec:arch}); staging uses \code{BASE_URL_DEV}. Omit \code{/api/v1} and the trailing slash. Hosted builds disable demo login. Never put private settings in the build.\\
+Flutter \code{APP_ENV_FILE} & Set \code{BASE_URL_PROD} to the confirmed API origin (Section~\ref{sec:arch}). Omit \code{/api/v1} and the trailing slash. Hosted builds disable demo login. Never put private settings in the build.\\
 Web and invite origins & Set \code{PILAH_WEB_ORIGIN} to \url{https://pilah.live}. If set, \code{PILAH_WEB_ALLOWED_ORIGINS} must include it and contain only exact HTTPS origins for CORS and CSRF. Keep \code{PILAH_PUBLIC_APP_URL} on the API host for Android App Links.\\
 Google OAuth & Use the same Web OAuth client for \code{GOOGLE_CLIENT_ID} (backend) and \code{GOOGLE_SERVER_CLIENT_ID} (Flutter). Register each dashboard origin under Authorized JavaScript origins. If using the Django callback, register \code{/api/v1/auth/google/callback} on the API origin.\\
 Deployment access & Scope Workload Identity Federation to the authorized repo and release context. Use least-privilege identities and require reviewers on the Flutter \code{production} environment. Web needs no DB or API secrets.\\
@@ -146,15 +152,35 @@ Review accounts & Keep \code{PILAH_SUPERADMIN_EMAILS} and \code{PILAH_REVIEW_SUP
 
 \subsection{Release checklist}
 \begin{enumerate}
-  \item \textbf{Preflight.} Verify staging, record live revisions, and confirm backup and rollback compatibility for schema changes. For first-time provisioning, follow the \be{CLOUD_RUN.md}{Cloud Run runbook} and \mobile{docs/DASHBOARD_DEPLOYMENT.md}{web hosting guide} before opening login.
-  \item \textbf{Backend.} Promote to \code{main} or dispatch \be{.github/workflows/deploy-cloud-run.yml}{Deploy Cloud Run}. Startup runs migrations. Check Super Admin bootstrap and review seed dry-run and apply jobs: a job failure can leave the new revision live. Never use staging fixtures in production.
+  \item \textbf{Preflight.} Record live revisions and confirm backup and rollback compatibility for schema changes. For first-time provisioning, follow the \be{CLOUD_RUN.md}{Cloud Run runbook} and \mobile{docs/DASHBOARD_DEPLOYMENT.md}{web hosting guide} before opening login.
+  \item \textbf{Backend.} Promote to \code{main} or dispatch \be{.github/workflows/deploy-cloud-run.yml}{Deploy Cloud Run}. Startup runs migrations. Check Super Admin bootstrap and review seed dry-run and apply jobs: a job failure can leave the new revision live. Never carry test fixtures into production.
   \item \textbf{Dashboard.} Release with the approved Flutter version tag. Confirm \code{pilah-web} and \mbox{\url{https://pilah.live}} serve the expected revision. Tags matching \code{v*-firebase-routing} publish routes only. See the \mobile{.github/workflows/deploy-web.yml}{web workflow} for inputs.
   \item \textbf{Android.} Keep \code{com.mobile.pilahapp} and the existing upload key. Match the tag to \code{pubspec.yaml} and increase the version code above Play's highest registered code. CI signs and uploads the AAB to closed Alpha. Test reviewer login on a device. After Play approval, use \textit{CD - Production} to promote the same AAB. See the \mobile{docs/PLAY_RELEASE.md}{release runbook}.
 \end{enumerate}
 
-\clearpage
+\needspace{12\baselineskip}
+\section{Play Console}
+\label{sec:play}
+Android releases go through the \emph{Bank Sampah PILAH} developer account. The shared account \code{banksampahpilah@gmail.com} is the account owner; \href{mailto:tristanagraa@gmail.com}{tristanagraa@gmail.com} is an account admin and can invite you on the \emph{Users and permissions} page of \url{https://play.google.com/console}, where two service accounts are already members.
+
+\begin{tabularx}{\textwidth}{@{}p{.21\textwidth}Y@{}}
+\tablehead{In Play Console}{What to know}
+Account and app & Personal account \emph{Bank Sampah PILAH}, ID \mbox{\code{7700123285873029623}}, with one app: \code{com.mobile.pilahapp}, app ID \mbox{\code{4973350350972884445}}.\\
+Tracks & \emph{Closed testing - Alpha} has held \code{v2.3.0} since 4 December 2026 and \emph{Production} is active on that same release in one country/region. Every release tag uploads to Alpha; \textit{CD - Production} promotes that exact AAB, so production is never built separately.\\
+Signing & Play App Signing holds the distribution key, and the upload key stays fixed. The upload key's PEM certificate, alias and passwords are held by \href{mailto:tristanagraa@gmail.com}{tristanagraa@gmail.com}: email before touching the \code{ANDROID_KEYSTORE_*} environment secrets, and never generate a replacement key.\\
+CI access & CI signs in with two service accounts on the \code{pilah-app} project: \code{pilah-play-test-release@} uploads and \code{pilah-play-production-release@} promotes. They never need console sign-in, so do not replace them with a personal account.\\
+Reviewer access & Google reviewers read the sign-in details under \emph{App content} $\rightarrow$ \emph{App access}. Point them at the production seed's review accounts (\code{traymachi@}, \code{pilah.pengurus@}, \code{pilah.nasabah@}, \code{pilah.superadmin@}, all \code{gmail.com}) and resubmit them with any policy change. Credentials never go in the repository.\\
+Trader status & Google requires a trader status declaration by February 2027. Only the account owner, \code{banksampahpilah@gmail.com}, can file it, so an admin cannot; without it the developer profile and the app are removed from Play globally.\\
+Release health & The console recommends fixing deprecated edge-to-edge APIs and enabling R8 optimisation for \code{v2.3.0}; neither blocks a rollout. Halt a bad release here, then record the decision and the owner.\\
+\bottomrule
+\end{tabularx}
+
+The mechanical steps, tag rules and retry paths are in the \mobile{docs/PLAY_RELEASE.md}{Play release runbook}.
+
+\needspace{12\baselineskip}
 \section{Verification and rollback}
 \subsection{Smoke-test the deployed release}
+\label{sec:smoke}
 Set \code{API_ORIGIN} and \code{WEB_ORIGIN} from the deployment output or live service configuration. Run these read-only checks:
 \begin{lstlisting}
 curl -fsS "$WEB_ORIGIN/health"
@@ -166,7 +192,7 @@ curl -sS -o /dev/null -w '%{http_code}\n' "$API_ORIGIN/api/v1/auth/me"
 \begin{tabularx}{\textwidth}{@{}p{.23\textwidth}Y@{}}
 \tablehead{Check}{Expected result or next step}
 Web and cache & \code{/health} returns \code{ok}; the main bundle revalidates with \code{no-cache}; a missing asset returns 404. Reload a Flutter hash route in a browser.\\
-API and database & Where \code{/healthz} exists, expect HTTP 200 with \code{database} set to \code{true}; 503 means the DB probe failed. On 7 December 2026, the live production revision returned 404 for this route and 401 for unauthenticated \code{auth/me}. A 401 proves reachability only. Check the active revision's probe, then verify a read that uses the database with an authorized test account.\\
+API and database & Expect HTTP 200 with \code{database} set to \code{true}; 503 means the DB probe failed. At the snapshot the live revision answered 404 because it predates the route, and 401 for unauthenticated \code{auth/me}; a 401 proves reachability only. Check the active revision's probe, then verify a read that uses the database with an authorized test account.\\
 Role access & Sign in with approved test accounts. Verify the Super Admin approval queue, operator access only to the assigned bank or parent-bank context, and member balance, schedule and history for the selected bank. Check CORS preflight and login on the actual dashboard origin. The review Super Admin must see only synthetic review data and have no Django admin access.\\
 Public safety & Keep \code{DJANGO_DEBUG=false} and \code{PILAH_ALLOW_FAKE_GOOGLE_TOKEN=false}; no demo login or debug API docs. Test native changes on an Android device or emulator; browser emulation is not a native smoke test.\\
 \bottomrule
@@ -176,12 +202,16 @@ Public safety & Keep \code{DJANGO_DEBUG=false} and \code{PILAH_ALLOW_FAKE_GOOGLE
 \begin{itemize}
   \item Inspect GitHub Actions and provider logs before retrying. Monitor database connections when changing concurrency; reserve capacity for jobs and administration. A successful web health check says nothing about OAuth or database access.
   \item Push delivery is asynchronous. Check the Scheduler state before expecting notifications. Follow the \be{docs/push-delivery.md}{push delivery runbook} to validate worker IAM, retries, and delivery to a test device before enabling the schedule.
-  \item Roll back web or API traffic to a known-good Cloud Run revision, or use the known-good Fly release for staging. \,\textbf{An image rollback does not undo database migrations.} Check schema compatibility before shifting traffic; use an approved restore plan if needed. Re-run smoke tests after rollback. Halt a bad Android rollout in Play Console; do not move release tags.
+  \item Roll back web or API traffic to a known-good Cloud Run revision. \,\textbf{An image rollback does not undo database migrations.} Check schema compatibility before shifting traffic; use an approved restore plan if needed. Re-run smoke tests after rollback. Halt a bad Android rollout in Play Console; do not move release tags.
 \end{itemize}
 
-\clearpage
+\subsection{Known gaps at the snapshot}
+The live revision answered 404 for \code{/healthz} although the route exists in \code{config/urls.py}; the \code{pilah-push-delivery} Scheduler trigger is \code{PAUSED}, so notifications queue; no PostHog error alert is configured (Section~\ref{sec:analytics}); notification history has no retention or pagination policy. Fix these rather than copy them.
+
+
+\needspace{12\baselineskip}
 \section{Codebase and implementation limits}
-The workspace pins two Git submodules. Keep application changes in the owning repository. Use \code{staging} as the application PR target; backend \code{main} is a production deployment trigger.
+The workspace pins two Git submodules. Keep application changes in the owning repository. The Fly staging environment is being retired, so treat \code{FLY_STAGING.md} and the \code{cd-staging.yml} workflows as historical; application PRs still target \code{staging} while it exists, and backend \code{main} is the production deployment trigger.
 
 \subsection{Backend: \code{pilah-be}}
 Python 3.12 and Django 6 / Django REST Framework. Project settings live in \code{config/}, HTTP routes in \code{api/urls.py}, and business logic in \code{apps/}.
@@ -199,17 +229,19 @@ Use public context ports (\code{apps/<context>/api.py}) or serializer contracts 
 \subsection{Client: \code{pilah-mobile}}
 Feature code lives in \code{lib/features/}: Riverpod state and widgets in \code{presentation/}, use cases and contracts in \code{domain/}, implementations in \code{data/}. The shared API client is in \code{lib/core/client/}; routing is in \code{lib/core/router/}. Dependency injection is in \code{lib/services/}; regenerate \code{di.config.dart} rather than editing it.
 
-Use \code{lib/main_development.dart} for development and staging, and \code{lib/main_production.dart} for production. Web supports Super Admin, operators (including the parent-bank context), and member workflows such as balances, schedules, and profiles; it is not a substitute for native testing. Run \texttt{flutter analyze --fatal-infos} and \texttt{flutter test}, then build the affected platform. See the \mobile{AGENTS.md}{Flutter engineering notes}.
+Use \code{lib/main_development.dart} for local development, and \code{lib/main_production.dart} for production. Web supports Super Admin, operators (including the parent-bank context), and member workflows such as balances, schedules, and profiles; it is not a substitute for native testing. Run \texttt{flutter analyze --fatal-infos} and \texttt{flutter test}, then build the affected platform. See the \mobile{AGENTS.md}{Flutter engineering notes}.
 
-\clearpage
+
+\needspace{12\baselineskip}
 \section{Analytics and privacy}
-PILAH uses PostHog (US Cloud, organization \emph{PILAH}, project \code{693641}, Free plan) for opt-in analytics, session replay, heatmaps and client error tracking. The \posthogguide{analytics guide} has the event catalog and how to read the results. Limits, filters and settings in this section are as of 7 December 2026.
+\label{sec:analytics}
+PILAH uses PostHog (US Cloud, organization \emph{PILAH}, project \code{693641}, Free plan) for opt-in analytics, session replay, heatmaps and client error tracking. The \mobile{docs/ANALYTICS.md}{analytics guide} has the event catalog and how to read the results. Limits, filters and settings in this section are as of \snapshot.
 
 \subsection{Take over the account}
 \begin{itemize}
   \item Make the new maintainer an organization \emph{owner}. Keep two owners with two-factor authentication and an address that receives quota warnings.
   \item Replace the repository secret \code{POSTHOG_CLI_API_KEY}. It is a personal API key that uploads web source maps and Android symbols; when its owner loses access, the uploads only warn.
-  \item In both Flutter GitHub environments, keep these secrets: \code{ENABLE_POSTHOG} (\code{true}), \mbox{\code{POSTHOG_API_KEY}} (the public project key), \mbox{\code{POSTHOG_HOST}} (\code{https://us.i.posthog.com}) and \code{POSTHOG_ENVIRONMENT} (\code{staging} or \code{production}). A wrong value fails the build, and the CI and staging APK jobs also fail when analytics is not enabled. Leave it off locally unless you are testing the toolbar.
+  \item In each Flutter GitHub environment, keep these secrets: \code{ENABLE_POSTHOG} (\code{true}), \mbox{\code{POSTHOG_API_KEY}} (the public project key), \mbox{\code{POSTHOG_HOST}} (\code{https://us.i.posthog.com}) and \code{POSTHOG_ENVIRONMENT} (\code{production}). A wrong value fails the build, and CI also fails when analytics is not enabled. Leave it off locally unless you are testing the toolbar.
 \end{itemize}
 
 \subsection{Where to look}
@@ -217,7 +249,7 @@ PILAH uses PostHog (US Cloud, organization \emph{PILAH}, project \code{693641}, 
 \tablehead{In PostHog}{What to know}
 Dashboards & \href{https://us.posthog.com/project/693641/dashboard/2298677}{Pengalaman Pengurus} and \href{https://us.posthog.com/project/693641/dashboard/2446163}{Pengalaman Nasabah}, filtered to production and role. Set the date range first (saved: 24 hours and 14 days). Twelve SQL tiles on the pengurus dashboard ignore the filters: they always show production for the last 30 days.\\
 Session replay & Recordings are deleted after 30 days.\\
-Heatmaps & Web only. View them with the \textbf{PostHog toolbar}, the recommended way: it draws the heatmap over the running app while you navigate. Three authorized URLs are enough: \mbox{\code{http://localhost:7359}} (serve a local build on that port), \mbox{\code{https://pilah-web-staging.fly.dev}} and \mbox{\code{https://pilah.live}}. Switch analytics on in the app first. Clicks made on \mbox{\code{www.pilah.live}} are filed separately. PostHog documents Free-plan limits (toolbar heatmaps need pay-as-you-go; three pages collected) that the team had not run into; the guide says what to do if they appear.\\
+Heatmaps & Web only. View them with the \textbf{PostHog toolbar}, the recommended way: it draws the heatmap over the running app while you navigate. Two authorized URLs are enough: \mbox{\code{http://localhost:7359}} (serve a local build on that port, which is not the \code{7357} port used by \code{flutter run}) and \mbox{\code{https://pilah.live}}. Switch analytics on in the app first. Clicks made on \mbox{\code{www.pilah.live}} are filed separately. PostHog documents Free-plan limits (toolbar heatmaps need pay-as-you-go; three pages collected) that the team had not run into; the guide says what to do if they appear.\\
 Error tracking & Uncaught errors and server 5xx, with messages reduced to the error type. Native crashes are not captured. \textbf{No alert is configured}, so someone has to check it.\\
 Usage & Free monthly limits: 1,000,000 events, 5,000 web and 2,500 mobile recordings, 100,000 exceptions. Events are kept for one year. At a limit, that data stops arriving.\\
 \bottomrule
@@ -229,7 +261,7 @@ Usage & Free monthly limits: 1,000,000 events, 5,000 web and 2,500 mobile record
 Events & Only consenting operators and members are eligible, never signed-out users or Super Admins. Use stable event names, route templates, and properties approved by \code{AnalyticsProps.allowed}. Never attach raw text, contact details, balances, identifiers, or raw error messages. Test with \code{FakeAnalyticsClient}.\\
 Session replay & Android, iOS, and web mask text and images by default. Reveal only fixed labels; hide sensitive custom-drawn content. Verify masking in the data actually sent before releasing a change to the recording setup.\\
 Heatmaps, errors & Use route patterns without real IDs and keep panel names stable. Production web source maps must not ship in public assets.\\
-Reporting & Staging and production share the project. Filter by \code{environment} and \code{peran} (role); other environment values are old tests. A user may change roles without changing identity.\\
+Reporting & Every build reports to one project. Filter by \code{environment} and \code{peran} (role); only \code{production} is live data. A user may change roles without changing identity.\\
 \bottomrule
 \end{tabularx}
 
@@ -238,7 +270,7 @@ Reporting & Staging and production share the project. Filter by \code{environmen
 \subsection{Reference runbooks}
 Use the files from the revision you plan to deploy if they differ from this guide's baseline.
 \begin{itemize}
-  \item \textbf{Backend:} \be{DOCKER.md}{local Docker}, \be{FLY_STAGING.md}{Fly staging}, \be{CLOUD_RUN.md}{Cloud Run production}, \be{api/urls.py}{API routes}, \be{docs/push-delivery.md}{push operations}.
-  \item \textbf{Flutter:} \mobile{docs/DASHBOARD_DEPLOYMENT.md}{dashboard hosting}, \mobile{.github/workflows/deploy-firebase-routing.yml}{Firebase routing}, \mobile{docs/PLAY_RELEASE.md}{Play releases}, \posthogguide{analytics guide and event catalog} (current \code{staging} version).
+  \item \textbf{Backend:} \be{DOCKER.md}{local Docker}, \be{CLOUD_RUN.md}{Cloud Run production}, \be{api/urls.py}{API routes}, \be{docs/push-delivery.md}{push operations}.
+  \item \textbf{Flutter:} \mobile{docs/DASHBOARD_DEPLOYMENT.md}{dashboard hosting}, \mobile{.github/workflows/deploy-firebase-routing.yml}{Firebase routing}, \mobile{docs/PLAY_RELEASE.md}{Play releases}, \mobile{docs/ANALYTICS.md}{analytics guide and event catalog}.
 \end{itemize}
 \end{document}

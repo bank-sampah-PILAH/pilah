@@ -8,12 +8,16 @@ mobile application as Git submodules and stores shared development workflows.
 [PILAH Engineering Handoff (PDF)](docs/panduan-teknis.pdf) covers local setup,
 production architecture, release verification, rollback, and the codebase.
 To rebuild the PDF from [LaTeX source](docs/panduan-teknis.tex), run from the
-workspace root with TeX Live, `latexmk`, and the TeX Live `plex` font package
-installed:
+workspace root with TeX Live, `latexmk`, and the TeX Live `needspace` and
+`plex` packages installed:
 
 ```bash
-latexmk -cd -pdf -interaction=nonstopmode -halt-on-error -auxdir=.build docs/panduan-teknis.tex
+SOURCE_DATE_EPOCH=1796601600 latexmk -cd -pdf -interaction=nonstopmode -halt-on-error -auxdir=.build docs/panduan-teknis.tex
 ```
+
+`SOURCE_DATE_EPOCH` fixes the PDF metadata timestamps, so an unchanged source
+rebuilds to the same bytes and a diff in `docs/panduan-teknis.pdf` means the
+content changed.
 
 ## Prerequisites
 
